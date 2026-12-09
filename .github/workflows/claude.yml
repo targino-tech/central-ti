@@ -1,5 +1,6 @@
 # Claude sob demanda: escreva @claude num PR, issue ou comentário de revisão
 # (ex.: "@claude corrige", "@claude explica esse arquivo") e ele responde ou faz o commit.
+# Os commits saem em nome do dono (targino-tech), para contar no gráfico de contribuições.
 # Usa a assinatura do Claude (segredo CLAUDE_CODE_OAUTH_TOKEN), sem cobrança por uso de API.
 name: Claude · @claude
 
@@ -38,5 +39,8 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          bot_id: "318794345"
+          bot_name: targino-tech
+          settings: '{"includeCoAuthoredBy": false, "attribution": {"commit": "", "pr": ""}}'
           claude_args: |
-            --append-system-prompt "Responda sempre em português do Brasil, direto e sem enrolação. Quando pedirem correção, aplique só o que foi pedido ou o que a revisão apontou, faça commits pequenos com mensagem em português e explique o que mudou. Nunca coloque segredos, tokens, senhas ou IPs internos no código."
+            --append-system-prompt "Responda sempre em português do Brasil, direto e sem enrolação. Quando pedirem correção, aplique só o que foi pedido ou o que a revisão apontou, faça commits pequenos com mensagem em português e explique o que mudou. Nunca coloque segredos, tokens, senhas ou IPs internos no código. Todo commit sai com o autor já configurado no git (o dono do repositório): nunca mude o autor e nunca coloque Co-Authored-By do Claude, Generated with Claude Code nem qualquer menção ao Claude na mensagem do commit."
