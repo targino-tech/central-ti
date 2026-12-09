@@ -84,6 +84,7 @@ jobs:
           5. Se não houver nada que valha corrigir, não faça commit.
           No fim, escreva um resumo curto do que corrigiu (🔴 grave, 🟡 médio, 🔵 leve, com arquivo e uma frase cada), do que ficou de fora e por quê, e do que o dono precisa fazer.
           EOF
+          set -o pipefail
           claude -p "$(cat /tmp/prompt.txt)" \
             --settings /tmp/claude-settings.json \
             --permission-mode acceptEdits \
