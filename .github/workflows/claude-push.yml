@@ -106,5 +106,5 @@ jobs:
           claude -p "$(cat /tmp/prompt.txt)" \
             --settings /tmp/claude-settings.json \
             --permission-mode acceptEdits \
-            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git pull:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git merge:*),Bash(git restore:*),Bash(gh api:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*)" \
+            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git pull:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git merge:*),Bash(git restore:*),Bash(gh api:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*),Bash(pytest:*),Bash(python:*),Bash(go:*),Bash(cargo:*),Bash(dotnet:*),Bash(flutter:*),Bash(dart:*),Bash(./gradlew:*),Bash(composer:*),Bash(php:*)" \
             --output-format text
