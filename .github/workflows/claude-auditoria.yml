@@ -71,7 +71,7 @@ jobs:
 
           Tarefa: revisar o código do repositório inteiro e corrigir os problemas reais mais importantes, na branch develop.
           Leia todo o código-fonte do projeto, arquivo por arquivo, antes de terminar. Não pare depois de olhar só uma parte: você tem tempo de sobra. Se o projeto for grande, vá por pastas e anote o que já leu.
-          Para rodar build e testes, instale as dependências antes se faltarem (npm ci, pip install -r requirements.txt etc.).
+          Para rodar build e testes, instale as dependências antes se faltarem (npm ci, pip install, uv sync, chmod +x gradlew etc.). Você está numa máquina descartável do GitHub Actions: pode instalar o que precisar.
           1. Entenda o projeto (README, package.json ou equivalente, estrutura de pastas). Ignore pastas geradas e de terceiros (node_modules, dist, build, .next, vendor, arquivos minificados e lockfiles).
           2. Procure, nesta ordem: falhas de segurança (segredo, token, senha ou IP interno no código; injeção SQL, de comando ou HTML; falta de validação; autenticação e permissão); bugs (lógica errada, erro não tratado, caso de borda que quebra); desempenho grave.
           3. Corrija os problemas reais, no máximo uns 15 nesta rodada, começando pelos mais graves:
@@ -87,7 +87,7 @@ jobs:
           claude -p "$(cat /tmp/prompt.txt)" \
             --settings /tmp/claude-settings.json \
             --permission-mode acceptEdits \
-            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git restore:*),Bash(ls:*),Bash(find:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*),Bash(pytest:*),Bash(python:*),Bash(go:*),Bash(cargo:*),Bash(dotnet:*),Bash(flutter:*),Bash(dart:*),Bash(./gradlew:*),Bash(composer:*),Bash(php:*)" \
+            --allowedTools "Read,Edit,Write,Grep,Glob,Bash" \
             --output-format text | tee /tmp/auditoria.txt
 
       - name: Revisar e mergear na main
@@ -122,5 +122,5 @@ jobs:
           claude -p "$(cat /tmp/prompt2.txt)" \
             --settings /tmp/claude-settings.json \
             --permission-mode acceptEdits \
-            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git revert:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git merge:*),Bash(git rev-parse:*),Bash(gh api:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*),Bash(pytest:*),Bash(python:*),Bash(go:*),Bash(cargo:*),Bash(dotnet:*),Bash(flutter:*),Bash(dart:*),Bash(./gradlew:*),Bash(composer:*),Bash(php:*)" \
+            --allowedTools "Read,Edit,Write,Grep,Glob,Bash" \
             --output-format text
