@@ -25,9 +25,17 @@ jobs:
     env:
       TEM_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
       GH_TOKEN: ${{ github.token }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       REPO: ${{ github.repository }}
     steps:
+      - name: Limpar o token
+        # Tira espaços e quebras de linha que às vezes vêm junto ao colar o segredo.
+        env:
+          T: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          t=$(printf '%s' "$T" | tr -d '[:space:]')
+          [ -n "$t" ] && echo "::add-mask::$t"
+          echo "CLAUDE_CODE_OAUTH_TOKEN=$t" >> "$GITHUB_ENV"
+
       - name: Conferir configuração
         id: cfg
         run: |
