@@ -1,13 +1,14 @@
-# Auditoria completa do Claude: revisa o repositório inteiro, corrige bugs e falhas de segurança
-# e abre um pull request. A revisão automática (claude-review.yml) confere esse PR e faz o merge.
+# Auditoria completa do Claude: revisa o repositório inteiro, corrige bugs e falhas de segurança na develop
+# e, depois de uma segunda revisão independente, faz o merge da develop na main sozinho.
 # Roda uma vez quando este arquivo muda e, depois, quando quiser, em Actions > "Claude · auditoria" > Run workflow.
+# Nunca cria branch nova: só existem main, develop e staging.
 # Os commits saem em nome do dono (targino-tech), para contar no gráfico de contribuições.
 name: Claude · auditoria
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main]
     paths:
       - ".github/workflows/claude-auditoria.yml"
 
@@ -18,15 +19,14 @@ concurrency:
 jobs:
   auditar:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
-      pull-requests: write
-      issues: write
-      id-token: write
-      actions: read
     env:
       TEM_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      GH_TOKEN: ${{ github.token }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      REPO: ${{ github.repository }}
     steps:
       - name: Conferir configuração
         id: cfg
@@ -36,42 +36,89 @@ jobs:
             echo "rodar=0" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "rodar=1" >> "$GITHUB_OUTPUT"
-          echo "branch=claude/auditoria-$(date +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
 
       - name: Baixar o código
         if: steps.cfg.outputs.rodar == '1'
         uses: actions/checkout@v4
         with:
-          fetch-depth: 50
+          ref: main
+          fetch-depth: 0
+
+      - name: Preparar a develop
+        if: steps.cfg.outputs.rodar == '1'
+        run: |
+          git config user.name "Theo Targino"
+          git config user.email "318794345+targino-tech@users.noreply.github.com"
+          npm install -g @anthropic-ai/claude-code >/dev/null 2>&1
+          echo '{"includeCoAuthoredBy": false, "attribution": {"commit": "", "pr": ""}}' > /tmp/claude-settings.json
+          if git ls-remote --exit-code origin refs/heads/develop >/dev/null; then
+            git checkout -B develop origin/develop
+            git merge --no-edit origin/main || { git merge --abort; echo "::error::develop tem conflito com a main"; exit 1; }
+          else
+            git checkout -B develop origin/main
+          fi
+          git push origin develop
+          git rev-parse HEAD > /tmp/base.txt
 
       - name: Auditar e corrigir
         if: steps.cfg.outputs.rodar == '1'
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          bot_id: "318794345"
-          bot_name: targino-tech
-          settings: '{"includeCoAuthoredBy": false, "attribution": {"commit": "", "pr": ""}}'
-          prompt: |
-            REPO: ${{ github.repository }}
-            BRANCH PRINCIPAL: ${{ github.ref_name }}
-            BRANCH PARA AS CORREÇÕES: ${{ steps.cfg.outputs.branch }}
+        run: |
+          cat > /tmp/prompt.txt <<EOF
+          REPO: $REPO
+          BRANCH: develop (já está aberta aqui; o git já está com o autor certo)
 
-            Você é o auditor de código deste repositório. Escreva tudo em português do Brasil, simples, objetivo e direto, para qualquer pessoa entender.
+          Você é o auditor de código deste repositório. Escreva em português do Brasil, simples, objetivo e direto.
 
-            Tarefa: revisar o código do repositório inteiro e corrigir os problemas reais mais importantes.
-            1. Entenda o projeto (README, package.json ou equivalente, estrutura de pastas). Ignore pastas geradas e de terceiros (node_modules, dist, build, .next, vendor, arquivos minificados e lockfiles).
-            2. Procure, nesta ordem: falhas de segurança (segredo, token, senha ou IP interno no código; injeção SQL, de comando ou HTML; falta de validação; autenticação e permissão); bugs (lógica errada, erro não tratado, caso de borda que quebra); desempenho grave.
-            3. Corrija os problemas reais, no máximo uns 15 por rodada, começando pelos mais graves:
-               - Mude só o necessário. Não reescreva, não reorganize e não troque bibliotecas.
-               - Não mude comportamento visível nem regra de negócio sem necessidade; se a correção depender de uma decisão do dono, não faça e só liste.
-               - Se achar um segredo de verdade no código, troque por variável de ambiente e liste no PR que ele precisa ser revogado e trocado.
-               - Se o projeto tiver build, lint ou testes, rode antes e depois. Não deixe quebrado nada que funcionava.
-            4. Se não houver nada que valha corrigir, não crie branch nem PR: só termine dizendo que está tudo certo.
-            5. Se houver correções: `git checkout -b ${{ steps.cfg.outputs.branch }}`, um commit por correção (mensagem curta em português dizendo o que foi corrigido), `git push -u origin ${{ steps.cfg.outputs.branch }}`, e abra o PR com
-               `gh pr create --base ${{ github.ref_name }} --head ${{ steps.cfg.outputs.branch }} --title "Auditoria: correções de bugs e segurança" --body "..."`.
-               O corpo do PR, simples e direto: o que foi corrigido (🔴 grave, 🟡 médio, 🔵 leve, com arquivo e uma frase cada), o que ficou de fora e por quê, e o que o dono precisa fazer (ex.: revogar uma chave).
-               O PR não é rascunho: a revisão automática confere e faz o merge.
-            - Nunca mude o autor do commit e nunca escreva Co-Authored-By do Claude, "Generated with Claude Code" ou qualquer menção ao Claude nos commits ou no PR.
-          claude_args: |
-            --allowedTools "Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git restore:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*),Bash(ls:*),Bash(find:*),Read,Edit,Write,Grep,Glob"
+          Tarefa: revisar o código do repositório inteiro e corrigir os problemas reais mais importantes, na branch develop.
+          1. Entenda o projeto (README, package.json ou equivalente, estrutura de pastas). Ignore pastas geradas e de terceiros (node_modules, dist, build, .next, vendor, arquivos minificados e lockfiles).
+          2. Procure, nesta ordem: falhas de segurança (segredo, token, senha ou IP interno no código; injeção SQL, de comando ou HTML; falta de validação; autenticação e permissão); bugs (lógica errada, erro não tratado, caso de borda que quebra); desempenho grave.
+          3. Corrija os problemas reais, no máximo uns 15 nesta rodada, começando pelos mais graves:
+             - Mude só o necessário. Não reescreva, não reorganize e não troque bibliotecas.
+             - Não mude comportamento visível nem regra de negócio sem necessidade; se a correção depender de uma decisão do dono, não faça e só liste.
+             - Se achar um segredo de verdade no código, troque por variável de ambiente e anote que ele precisa ser revogado e trocado.
+             - Se o projeto tiver build, lint ou testes, rode antes e depois. Não deixe quebrado nada que funcionava.
+          4. Um commit por correção, mensagem curta em português dizendo o que foi corrigido, e git push origin develop.
+             - Nunca crie branch nova. Nunca mude o autor do commit. Nunca escreva Co-Authored-By do Claude, "Generated with Claude Code" ou qualquer menção ao Claude nos commits.
+          5. Se não houver nada que valha corrigir, não faça commit.
+          No fim, escreva um resumo curto do que corrigiu (🔴 grave, 🟡 médio, 🔵 leve, com arquivo e uma frase cada), do que ficou de fora e por quê, e do que o dono precisa fazer.
+          EOF
+          claude -p "$(cat /tmp/prompt.txt)" \
+            --settings /tmp/claude-settings.json \
+            --permission-mode acceptEdits \
+            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git restore:*),Bash(ls:*),Bash(find:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*)" \
+            --output-format text | tee /tmp/auditoria.txt
+
+      - name: Revisar e mergear na main
+        if: steps.cfg.outputs.rodar == '1'
+        run: |
+          BASE=$(cat /tmp/base.txt)
+          if [ "$(git rev-parse HEAD)" = "$BASE" ]; then echo "Nada foi corrigido: nada a mergear."; exit 0; fi
+          cat > /tmp/prompt2.txt <<EOF
+          REPO: $REPO
+          BRANCH: develop (já está aberta aqui; o git já está com o autor certo)
+
+          Você é o revisor de código deste repositório e não fez as mudanças abaixo: confira com olhar crítico. Escreva em português do Brasil, simples, objetivo e direto, para qualquer pessoa entender.
+
+          Uma auditoria acabou de fazer correções na develop, de $BASE até $(git rev-parse HEAD). Veja com git log --oneline $BASE..HEAD e git diff $BASE HEAD.
+          Relatório da auditoria:
+          $(cat /tmp/auditoria.txt)
+
+          1. Confira se cada correção está certa, não quebra nada e não muda o que não devia. Se algo estiver errado, conserte com commit pequeno na develop (git push origin develop) ou desfaça com git revert.
+             Nunca crie branch nova. Nunca mude o autor do commit. Nunca escreva Co-Authored-By do Claude, "Generated with Claude Code" ou qualquer menção ao Claude nos commits.
+          2. Se o projeto tiver build, lint ou testes, rode.
+          3. Se estiver tudo certo (sem problema 🔴 ou 🟡 sobrando e build/testes passando), faça o merge da develop na main:
+             git fetch origin main && git checkout main && git merge --no-ff develop -m "Merge develop: auditoria de bugs e segurança" && git push origin main && git checkout develop
+             Se der conflito: git merge --abort e não force.
+          4. Comente uma vez no último commit da develop com gh api repos/$REPO/commits/\$(git rev-parse develop)/comments -f body="..." no formato:
+             ## Veredito: ✅ Mergear | ⚠️ Pedir melhorias | ❌ Não mergear  (escolha um)
+             **Pode mergear?** Sim ou Não, e o porquê em uma frase simples.
+             **Nota do repositório:** X/10 de como estava antes da auditoria, e em uma frase o que pesou (9 a 10 sem problemas; 7 a 8 só leves; 4 a 6 algum médio; 0 a 3 algum grave).
+             **Merge:** feito na main / não feito, e por quê.
+             **O que foi corrigido**, do mais grave para o mais leve (🔴 grave, 🟡 médio, 🔵 leve), com arquivo e uma frase simples cada.
+             **O que ficou de fora** e **o que o dono precisa fazer** (se houver).
+          EOF
+          claude -p "$(cat /tmp/prompt2.txt)" \
+            --settings /tmp/claude-settings.json \
+            --permission-mode acceptEdits \
+            --allowedTools "Read,Edit,Write,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git revert:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git merge:*),Bash(git rev-parse:*),Bash(gh api:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*)" \
+            --output-format text

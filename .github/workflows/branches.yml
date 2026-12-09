@@ -1,0 +1,48 @@
+# Branches padronizadas: só main, develop e staging.
+# - Garante que develop e staging existam (criadas a partir da main).
+# - Quando um PR é fechado, apaga a branch dele (se não for uma das três).
+# - Todo dia (e quando este arquivo muda) apaga qualquer outra branch que não tenha PR aberto.
+name: Branches padrão
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/branches.yml"
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  arrumar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Apagar a branch do PR fechado
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          b: ${{ github.event.pull_request.head.ref }}
+        run: |
+          case "$b" in main|develop|staging) exit 0;; esac
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$b" && echo "apagada: $b" || true
+
+      - name: Garantir develop e staging e apagar o resto
+        if: github.event_name != 'pull_request'
+        run: |
+          main_sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          for b in develop staging; do
+            gh api "repos/$REPO/git/ref/heads/$b" >/dev/null 2>&1 || gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/$b" -f sha="$main_sha" >/dev/null && echo "ok: $b"
+          done
+          gh api "repos/$REPO/branches?per_page=100" --jq '.[].name' | while read -r b; do
+            case "$b" in main|develop|staging) continue;; esac
+            abertos=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$b" --jq 'length')
+            if [ "$abertos" = "0" ]; then gh api -X DELETE "repos/$REPO/git/refs/heads/$b" && echo "apagada: $b"; else echo "mantida (PR aberto): $b"; fi
+          done

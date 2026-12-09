@@ -1,4 +1,4 @@
-# Claude sob demanda: escreva @claude num PR, issue ou comentário de revisão
+# Claude sob demanda: escreva @claude num PR ou comentário de revisão (só em PR, para nunca criar branch nova)
 # (ex.: "@claude corrige", "@claude explica esse arquivo") e ele responde ou faz o commit.
 # Os commits saem em nome do dono (targino-tech), para contar no gráfico de contribuições.
 # Usa a assinatura do Claude (segredo CLAUDE_CODE_OAUTH_TOKEN), sem cobrança por uso de API.
@@ -11,16 +11,13 @@ on:
     types: [created]
   pull_request_review:
     types: [submitted]
-  issues:
-    types: [opened, assigned]
 
 jobs:
   claude:
     if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -43,4 +40,4 @@ jobs:
           bot_name: targino-tech
           settings: '{"includeCoAuthoredBy": false, "attribution": {"commit": "", "pr": ""}}'
           claude_args: |
-            --append-system-prompt "Responda sempre em português do Brasil, direto e sem enrolação. Quando pedirem correção, aplique só o que foi pedido ou o que a revisão apontou, faça commits pequenos com mensagem em português e explique o que mudou. Nunca coloque segredos, tokens, senhas ou IPs internos no código. Todo commit sai com o autor já configurado no git (o dono do repositório): nunca mude o autor e nunca coloque Co-Authored-By do Claude, Generated with Claude Code nem qualquer menção ao Claude na mensagem do commit."
+            --append-system-prompt "Responda sempre em português do Brasil, direto e sem enrolação. Quando pedirem correção, aplique só o que foi pedido ou o que a revisão apontou, faça commits pequenos com mensagem em português e explique o que mudou. Nunca crie branch nova: trabalhe só na branch do PR. Nunca coloque segredos, tokens, senhas ou IPs internos no código. Todo commit sai com o autor já configurado no git (o dono do repositório): nunca mude o autor e nunca coloque Co-Authored-By do Claude, Generated with Claude Code nem qualquer menção ao Claude na mensagem do commit."
