@@ -1,0 +1,77 @@
+# Auditoria completa do Claude: revisa o repositório inteiro, corrige bugs e falhas de segurança
+# e abre um pull request. A revisão automática (claude-review.yml) confere esse PR e faz o merge.
+# Roda uma vez quando este arquivo muda e, depois, quando quiser, em Actions > "Claude · auditoria" > Run workflow.
+# Os commits saem em nome do dono (targino-tech), para contar no gráfico de contribuições.
+name: Claude · auditoria
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - ".github/workflows/claude-auditoria.yml"
+
+concurrency:
+  group: claude-auditoria
+  cancel-in-progress: false
+
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    env:
+      TEM_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: Conferir configuração
+        id: cfg
+        run: |
+          if [ "$TEM_TOKEN" != "true" ]; then
+            echo "::notice::Falta o segredo CLAUDE_CODE_OAUTH_TOKEN neste repositório. Auditoria pulada."
+            echo "rodar=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "rodar=1" >> "$GITHUB_OUTPUT"
+          echo "branch=claude/auditoria-$(date +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+
+      - name: Baixar o código
+        if: steps.cfg.outputs.rodar == '1'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Auditar e corrigir
+        if: steps.cfg.outputs.rodar == '1'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          bot_id: "318794345"
+          bot_name: targino-tech
+          settings: '{"includeCoAuthoredBy": false, "attribution": {"commit": "", "pr": ""}}'
+          prompt: |
+            REPO: ${{ github.repository }}
+            BRANCH PRINCIPAL: ${{ github.ref_name }}
+            BRANCH PARA AS CORREÇÕES: ${{ steps.cfg.outputs.branch }}
+
+            Você é o auditor de código deste repositório. Escreva tudo em português do Brasil, simples, objetivo e direto, para qualquer pessoa entender.
+
+            Tarefa: revisar o código do repositório inteiro e corrigir os problemas reais mais importantes.
+            1. Entenda o projeto (README, package.json ou equivalente, estrutura de pastas). Ignore pastas geradas e de terceiros (node_modules, dist, build, .next, vendor, arquivos minificados e lockfiles).
+            2. Procure, nesta ordem: falhas de segurança (segredo, token, senha ou IP interno no código; injeção SQL, de comando ou HTML; falta de validação; autenticação e permissão); bugs (lógica errada, erro não tratado, caso de borda que quebra); desempenho grave.
+            3. Corrija os problemas reais, no máximo uns 15 por rodada, começando pelos mais graves:
+               - Mude só o necessário. Não reescreva, não reorganize e não troque bibliotecas.
+               - Não mude comportamento visível nem regra de negócio sem necessidade; se a correção depender de uma decisão do dono, não faça e só liste.
+               - Se achar um segredo de verdade no código, troque por variável de ambiente e liste no PR que ele precisa ser revogado e trocado.
+               - Se o projeto tiver build, lint ou testes, rode antes e depois. Não deixe quebrado nada que funcionava.
+            4. Se não houver nada que valha corrigir, não crie branch nem PR: só termine dizendo que está tudo certo.
+            5. Se houver correções: `git checkout -b ${{ steps.cfg.outputs.branch }}`, um commit por correção (mensagem curta em português dizendo o que foi corrigido), `git push -u origin ${{ steps.cfg.outputs.branch }}`, e abra o PR com
+               `gh pr create --base ${{ github.ref_name }} --head ${{ steps.cfg.outputs.branch }} --title "Auditoria: correções de bugs e segurança" --body "..."`.
+               O corpo do PR, simples e direto: o que foi corrigido (🔴 grave, 🟡 médio, 🔵 leve, com arquivo e uma frase cada), o que ficou de fora e por quê, e o que o dono precisa fazer (ex.: revogar uma chave).
+               O PR não é rascunho: a revisão automática confere e faz o merge.
+            - Nunca mude o autor do commit e nunca escreva Co-Authored-By do Claude, "Generated with Claude Code" ou qualquer menção ao Claude nos commits ou no PR.
+          claude_args: |
+            --allowedTools "Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git restore:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(pnpm:*),Bash(yarn:*),Bash(python3:*),Bash(pip:*),Bash(make:*),Bash(ls:*),Bash(find:*),Read,Edit,Write,Grep,Glob"
